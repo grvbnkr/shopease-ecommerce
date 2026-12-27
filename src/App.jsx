@@ -1,47 +1,50 @@
+import { useMemo, useRef, useState } from "react";
 
-import { useEffect, useMemo, useState } from "react";
+import Header from "./components/Header";
+import Hero from "./components/Hero";
+import ProductFilters from "./components/ProductFilters";
+import ProductGrid from "./components/ProductGrid";
+import CartSection from "./components/CartSection";
+import ProductModal from "./components/ProductModal";
+
+import useProducts from "./hooks/useProducts";
+
+import {
+  getCartCount,
+  getCartItems,
+  getCartTotal
+} from "./utils/cartUtils";
+
 import "./App.css";
 
-const API = "https://fakestoreapi.com";
-
 export default function App() {
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  // Product data
+  const {
+    products,
+    categories,
+    loading,
+    error
+  } = useProducts();
+
+  // Filter state
   const [category, setCategory] = useState("all");
   const [search, setSearch] = useState("");
+
+  // Cart state
   const [cart, setCart] = useState({});
+
+  // Modal state
   const [selected, setSelected] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  useEffect(() => {
-    async function loadProducts() {
-      try {
-        const [productRes, categoryRes] = await Promise.all([
-          fetch(`${API}/products`),
-          fetch(`${API}/products/categories`)
-        ]);
+  // Cart section reference
+  const cartRef = useRef(null);
 
-        if (!productRes.ok || !categoryRes.ok) {
-          throw new Error("Unable to load products.");
-        }
-
-        setProducts(await productRes.json());
-        setCategories(await categoryRes.json());
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadProducts();
-  }, []);
-
+  // Filter products
   const filteredProducts = useMemo(() => {
-    return products.filter(product => {
+    return products.filter((product) => {
       const matchesCategory =
-        category === "all" || product.category === category;
+        category === "all" ||
+        product.category === category;
 
       const matchesSearch = product.title
         .toLowerCase()
@@ -51,146 +54,98 @@ export default function App() {
     });
   }, [products, category, search]);
 
-  const cartCount = Object.values(cart).reduce(
-    (total, quantity) => total + quantity, 0
+  // Cart calculations
+  const cartCount = getCartCount(cart);
+
+  const cartItems = useMemo(
+    () => getCartItems(products, cart),
+    [products, cart]
   );
 
-  const cartTotal = products.reduce(
-    (total, product) =>
-      total + product.price * (cart[product.id] || 0), 0
-  );
+  const cartTotal = getCartTotal(products, cart);
 
+  // Add product to cart
   function addToCart(id) {
-    setCart(previous => ({
+    setCart((previous) => ({
       ...previous,
       [id]: (previous[id] || 0) + 1
     }));
   }
 
+  // Change product quantity
   function changeQuantity(id, amount) {
-    setCart(previous => ({
+    setCart((previous) => ({
       ...previous,
       [id]: Math.max(0, (previous[id] || 0) + amount)
     }));
   }
 
+  // Scroll to cart
+  function scrollToCart() {
+    cartRef.current?.scrollIntoView({
+      behavior: "smooth"
+    });
+  }
+
   return (
     <main>
-      <header>
-        <h2>ShopEase</h2>
-        <span>Everyday shopping, made simple.</span>
-        <button onClick={() =>
-          document.getElementById("cart").scrollIntoView({
-            behavior: "smooth"
-          })
-        }>
-          Cart ({cartCount})
-        </button>
-      </header>
+      <Header
+        cartCount={cartCount}
+        onCartClick={scrollToCart}
+      />
 
-      <section className="hero">
-        <p>THE EVERYDAY COLLECTION</p>
-        <h1>Find something<br />you'll love.</h1>
-        <span>Explore our collection of everyday essentials.</span>
-      </section>
+      <Hero />
 
-      <section className="filters">
-        <input
-          placeholder="Search products..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
+      <ProductFilters
+        search={search}
+        setSearch={setSearch}
+        category={category}
+        setCategory={setCategory}
+        categories={categories}
+      />
 
-        <select
-          value={category}
-          onChange={e => setCategory(e.target.value)}
-        >
-          <option value="all">All categories</option>
-          {categories.map(item => (
-            <option key={item} value={item}>{item}</option>
-          ))}
-        </select>
-      </section>
+      {loading && (
+        <p className="message">
+          Loading products...
+        </p>
+      )}
 
-      {loading && <p className="message">Loading products...</p>}
-      {error && <p className="message error">{error}</p>}
+      {error && (
+        <p className="message error">
+          {error}
+        </p>
+      )}
 
       {!loading && !error && (
-        <section className="products">
-          {filteredProducts.map(product => (
-            <article className="product" key={product.id}>
-              <img
-                src={product.image}
-                alt={product.title}
-                onClick={() => setSelected(product)}
-              />
-
-              <small>{product.category}</small>
-              <h3>{product.title}</h3>
-
-              <div className="product-bottom">
-                <strong>${product.price.toFixed(2)}</strong>
-                <button onClick={() => addToCart(product.id)}>
-                  Add to cart
-                </button>
-              </div>
-
-              <button
-                className="details"
-                onClick={() => setSelected(product)}
-              >
-                View details
-              </button>
-            </article>
-          ))}
-        </section>
+        <>
+          {filteredProducts.length > 0 ? (
+            <ProductGrid
+              products={filteredProducts}
+              onAddToCart={addToCart}
+              onViewDetails={setSelected}
+            />
+          ) : (
+            <p className="message">
+              No matching products found.
+            </p>
+          )}
+        </>
       )}
 
-      {!loading && !error && filteredProducts.length === 0 && (
-        <p className="message">No matching products found.</p>
-      )}
+      <div ref={cartRef}>
+        <CartSection
+          cartItems={cartItems}
+          cartCount={cartCount}
+          cartTotal={cartTotal}
+          onQuantityChange={changeQuantity}
+        />
+      </div>
 
-      <section className="cart-section" id="cart">
-        <h2>Your Shopping Cart</h2>
-
-        {cartCount === 0 && <p>Your cart is empty.</p>}
-
-        {products.filter(p => cart[p.id] > 0).map(product => (
-          <div className="cart-item" key={product.id}>
-            <span>{product.title}</span>
-            <div>
-              <button onClick={() => changeQuantity(product.id, -1)}>
-                -
-              </button>
-              <strong>{cart[product.id]}</strong>
-              <button onClick={() => changeQuantity(product.id, 1)}>
-                +
-              </button>
-            </div>
-          </div>
-        ))}
-
-        <h3>Subtotal: ${cartTotal.toFixed(2)}</h3>
-        <small>Demo project. Online payment is not implemented.</small>
-      </section>
-
-      {selected && (
-        <div className="overlay" onClick={() => setSelected(null)}>
-          <article className="modal" onClick={e => e.stopPropagation()}>
-            <button className="close" onClick={() => setSelected(null)}>
-              Close
-            </button>
-
-            <img src={selected.image} alt={selected.title} />
-            <h2>{selected.title}</h2>
-            <p>{selected.description}</p>
-            <h3>${selected.price.toFixed(2)}</h3>
-            <button onClick={() => addToCart(selected.id)}>
-              Add to cart
-            </button>
-          </article>
-        </div>
-      )}
+      <ProductModal
+        product={selected}
+        onClose={() => setSelected(null)}
+        onAddToCart={addToCart}
+      />
     </main>
   );
 }
