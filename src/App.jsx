@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 
-const API = "https://fakestoreapi.com";
+// const API = "https://fakestoreapi.com";
 
 export default function App() {
   const [products, setProducts] = useState([]);
